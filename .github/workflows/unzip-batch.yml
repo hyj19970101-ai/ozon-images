@@ -1,0 +1,71 @@
+name: unzip-batch
+on:
+  workflow_dispatch:
+    inputs:
+      batch:
+        description: batch
+        required: true
+        type: choice
+        options:
+          - cheaper
+          - jacky
+permissions:
+  contents: write
+concurrency:
+  group: unzip-batch-main
+  cancel-in-progress: false
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          sparse-checkout: |
+            .github
+            g2-cheaper-cheaper
+            g2-jacky-mart
+      - name: Download, verify, unzip and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BATCH: ${{ inputs.batch }}
+        run: |
+          set -euo pipefail
+          case "$BATCH" in
+            cheaper)
+              TAG=tmp-batch4-final2-cheaper-cheaper
+              ASSET=batch4-hero-final2-cheaper-cheaper.zip
+              TARGET=g2-cheaper-cheaper
+              MD5=a1491fa3545259ba656c716ecabe3281
+              ;;
+            jacky)
+              TAG=tmp-batch4-final2-jacky-mart
+              ASSET=batch4-hero-final2-jacky-mart.zip
+              TARGET=g2-jacky-mart
+              MD5=22be7dce10481c03e77c72c272809699
+              ;;
+            *) exit 1 ;;
+          esac
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B main
+          mkdir -p /tmp/batch
+          gh release download "$TAG" --pattern "$ASSET" --dir /tmp/batch --clobber
+          echo "$MD5  /tmp/batch/$ASSET" | md5sum -c -
+          mkdir -p "$TARGET"
+          unzip -o -q "/tmp/batch/$ASSET" -d "$TARGET"
+          count=$(find "$TARGET" -type f | wc -l)
+          count=$(echo "$count" | tr -d ' ')
+          echo "$TARGET files=$count"
+          test "$count" = "172"
+          git add -- "$TARGET"
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; exit 1; fi
+          git commit -m "Add $TARGET images (batch4)"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin main; then echo "Pushed $TARGET"; exit 0; fi
+            sleep 5
+          done
+          exit 1
