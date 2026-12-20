@@ -1,0 +1,47 @@
+name: unzip-batch-jacky
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          sparse-checkout: |
+            .github
+            g2-jacky-mart
+      - name: Download, verify, unzip and push
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG=tmp-batch4-final2-jacky-mart
+          ASSET=batch4-hero-final2-jacky-mart.zip
+          TARGET=g2-jacky-mart
+          MD5=22be7dce10481c03e77c72c272809699
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B main
+          mkdir -p /tmp/batch
+          gh release download "$TAG" --pattern "$ASSET" --dir /tmp/batch --clobber
+          echo "$MD5  /tmp/batch/$ASSET" | md5sum -c -
+          mkdir -p "$TARGET"
+          unzip -o -q "/tmp/batch/$ASSET" -d "$TARGET"
+          count=$(find "$TARGET" -type f | wc -l)
+          count=$(echo "$count" | tr -d ' ')
+          echo "$TARGET files=$count"
+          test "$count" = "172"
+          git add -- "$TARGET"
+          git status --short
+          if git diff --cached --quiet; then echo "Already present"; exit 0; fi
+          git commit -m "Add $TARGET images (batch4)"
+          for i in 1 2 3 4 5; do
+            git pull --rebase origin main
+            if git push origin main; then echo "Pushed $TARGET"; exit 0; fi
+            sleep 5
+          done
+          exit 1
