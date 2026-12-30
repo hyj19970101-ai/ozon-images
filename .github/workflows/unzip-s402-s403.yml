@@ -1,0 +1,50 @@
+name: unzip-s402-s403
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  unzip:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            .github
+            g2-morvn-shop
+            g2-komfort-life
+            g2-cheaper-cheaper
+            g2-jacky-mart
+            g2-novus
+            g2-the-morvn
+          sparse-checkout-cone-mode: true
+      - name: Download, unzip flat, commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/supp
+          for slug in morvn-shop komfort-life cheaper-cheaper jacky-mart novus the-morvn; do
+            mkdir -p "g2-$slug"
+            for sku in s402 s403; do
+              asset="$sku-$slug-supp.zip"
+              echo "=== $asset -> g2-$slug/ ==="
+              gh release download tmp-s402-s403-supp --repo "$GITHUB_REPOSITORY" --pattern "$asset" --dir /tmp/supp --clobber
+              unzip -l "/tmp/supp/$asset"
+              unzip -o -j -q "/tmp/supp/$asset" -d "g2-$slug"
+            done
+            echo "g2-$slug total files: $(ls -1 "g2-$slug" | wc -l)"
+            ls -1 "g2-$slug" | grep -E '402|403' || true
+          done
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add g2-morvn-shop g2-komfort-life g2-cheaper-cheaper g2-jacky-mart g2-novus g2-the-morvn
+          git status --short
+          if git diff --cached --quiet; then echo "No changes"; exit 1; fi
+          git commit -m "Add s402 s403 supplement images (g2)"
+          for i in 1 2 3 4 5; do
+            if git push; then exit 0; fi
+            git pull --rebase origin main
+            sleep 3
+          done
+          exit 1
